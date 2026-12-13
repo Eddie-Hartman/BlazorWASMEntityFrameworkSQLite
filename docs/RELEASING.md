@@ -1,6 +1,6 @@
 # Release the NuGet package
 
-Pull requests and changes to the library on `main` build and inspect the package.
+Pull requests to `main` build the package without publishing it.
 Only a `v<version>` tag on a commit already in `main` can publish. The tag must
 match the package version in the library project.
 
@@ -23,6 +23,10 @@ No long-lived API key is needed. The workflow obtains a short-lived key using
 
 ## Publish
 
-Update the library project version, merge it to `main`, and tag that merged commit
-`v<version>` using the same version. Push the tag to GitHub, then verify the NuGet
-workflow and the package listing. A normal PR or merge does not publish a package.
+1. Set an unused version in the [library project](../BlazorWASMEntityFrameworkSQLite/BlazorWASMEntityFrameworkSQLite.csproj) and merge that change to `main`.
+2. Pull `main`, tag the merged commit `v<version>` using the same version, and push just that tag.
+3. Check the **NuGet package** run in GitHub Actions, then verify the version on NuGet.org.
+
+If the pack job fails on the tag, check that the tag matches the project version
+and points to a commit on `main`. If Trusted Publishing fails, check the profile
+username, workflow filename, and environment in the policy before rerunning.
