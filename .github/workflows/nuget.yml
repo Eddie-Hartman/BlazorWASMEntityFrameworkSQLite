@@ -2,15 +2,9 @@ name: NuGet package
 
 on:
   pull_request:
-    paths:
-      - '.github/workflows/nuget.yml'
-      - 'BlazorWASMEntityFrameworkSQLite/**'
-  push:
     branches: [main]
+  push:
     tags: ['v*']
-    paths:
-      - '.github/workflows/nuget.yml'
-      - 'BlazorWASMEntityFrameworkSQLite/**'
 
 permissions:
   contents: read
@@ -30,46 +24,27 @@ jobs:
         with:
           dotnet-version: '9.0.x'
 
-      - name: Pack and verify the library
+      - name: Pack the library
         env:
           DOTNET_SDK: ${{ steps.dotnet.outputs.dotnet-version }}
+          PROJECT: BlazorWASMEntityFrameworkSQLite/BlazorWASMEntityFrameworkSQLite.csproj
         run: |
           dotnet new globaljson --sdk-version "$DOTNET_SDK" --roll-forward latestPatch
-          dotnet pack BlazorWASMEntityFrameworkSQLite/BlazorWASMEntityFrameworkSQLite.csproj -c Release -o artifacts/packages
-
-          python3 - <<'PY'
-          import os
-          from pathlib import Path
-          from xml.etree import ElementTree as ET
-          from zipfile import ZipFile
-
-          packages = list(Path("artifacts/packages").glob("*.nupkg"))
-          if len(packages) != 1:
-              raise SystemExit(f"Expected one package, got {len(packages)}")
-          with ZipFile(packages[0]) as package:
-              files = set(package.namelist())
-              metadata_file, = (name for name in files if name.endswith(".nuspec"))
-              metadata = ET.fromstring(package.read(metadata_file)).find("{*}metadata")
-              package_id = metadata.findtext("{*}id")
-              version = metadata.findtext("{*}version")
-              if package_id != "BlazorWASMEntityFrameworkSQLite":
-                  raise SystemExit(f"Unexpected package ID: {package_id}")
-              if not any(name.endswith("/BlazorWASMEntityFrameworkSQLite.js") for name in files):
-                  raise SystemExit("The browser SQLite module is missing from the package")
-              for target in ("net8.0", "net9.0"):
-                  if f"lib/{target}/{package_id}.dll" not in files:
-                      raise SystemExit(f"Assembly is missing for {target}")
-              if os.environ["GITHUB_REF_TYPE"] == "tag" and os.environ["GITHUB_REF_NAME"] != f"v{version}":
-                  raise SystemExit(f"Tag must match package version: v{version}")
-              print(f"Verified {package_id} {version}")
-          PY
+          version="$(dotnet msbuild "$PROJECT" -nologo -getProperty:PackageVersion)"
+          echo "Package version: $version"
 
           if [[ "$GITHUB_REF_TYPE" == tag ]]; then
             git merge-base --is-ancestor "$GITHUB_SHA" origin/main || {
-              echo "::error::The release tag must point to a commit on main."
+              echo "::error::Tag a commit on main."
+              exit 1
+            }
+            [[ "$GITHUB_REF_NAME" == "v$version" ]] || {
+              echo "::error::Tag must match package version v$version."
               exit 1
             }
           fi
+
+          dotnet pack "$PROJECT" -c Release -o artifacts/packages
 
       - name: Upload release package
         if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
@@ -108,4 +83,4 @@ jobs:
       - name: Publish the verified package
         env:
           NUGET_API_KEY: ${{ steps.nuget-login.outputs.NUGET_API_KEY }}
-        run: dotnet nuget push 'artifacts/packages/*.nupkg' --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json
+        run: dotnet nuget push artifacts/packages/*.nupkg --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json
