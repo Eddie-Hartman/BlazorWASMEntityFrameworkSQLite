@@ -22,3 +22,5 @@ To avoid getting warnings on build, add `<NoWarn>WASM0001</NoWarn>` to a `<Prope
 ## Example project
 
 An example project is viewable in the PWAExample project. Simply run the project to see a working Blazor WASM PWA with a working offline database that also handles EF Migrations.
+
+**[Try the sample on GitHub Pages](https://eddie-hartman.github.io/BlazorWASMEntityFrameworkSQLite/).** Try adding a to-do and reloading the page. The sample stores its data in your browser, not on a server.
