@@ -1,0 +1,81 @@
+name: SQLite sample Pages
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/pages.yml'
+      - 'BlazorWASMEntityFrameworkSQLite/**'
+      - 'PWAExample/**'
+      - 'PWAExampleData/**'
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/pages.yml'
+      - 'BlazorWASMEntityFrameworkSQLite/**'
+      - 'PWAExample/**'
+      - 'PWAExampleData/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sqlite-sample-pages-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@v6
+        id: dotnet
+        with:
+          dotnet-version: '9.0.x'
+
+      - name: Publish and verify the sample
+        env:
+          DOTNET_SDK: ${{ steps.dotnet.outputs.dotnet-version }}
+        run: |
+          dotnet new globaljson --sdk-version "$DOTNET_SDK" --roll-forward latestPatch
+          dotnet workload install wasm-tools
+
+          base="/${GITHUB_REPOSITORY#*/}/"
+          # Set the base before publishing so the PWA manifest hashes the hosted index.
+          sed -i "s|<base href=\"/\" />|<base href=\"$base\" />|" PWAExample/wwwroot/index.html
+          dotnet publish PWAExample/PWAExample.csproj -c Release -o artifacts/sample
+
+          output=artifacts/sample/wwwroot
+          grep -Fq "<base href=\"$base\" />" "$output/index.html"
+          grep -Fq 'service-worker-assets.js' "$output/service-worker.js"
+          node --check "$output/service-worker.js"
+          test -s "$output/service-worker-assets.js"
+          test -s "$output/_framework/blazor.webassembly.js"
+          test -s "$output/_content/BlazorWASMEntityFrameworkSQLite/BlazorWASMEntityFrameworkSQLite.js"
+          cp "$output/index.html" "$output/404.html"
+          touch "$output/.nojekyll"
+
+      - name: Upload Pages artifact
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: artifacts/sample/wwwroot
+
+  deploy:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy sample to GitHub Pages
+        uses: actions/deploy-pages@v4
+        id: deployment
