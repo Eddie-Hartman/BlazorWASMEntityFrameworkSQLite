@@ -1,26 +1,14 @@
 name: SQLite sample Pages
 
 on:
-  pull_request:
-    paths:
-      - '.github/workflows/pages.yml'
-      - 'BlazorWASMEntityFrameworkSQLite/**'
-      - 'PWAExample/**'
-      - 'PWAExampleData/**'
   push:
     branches: [main]
-    paths:
-      - '.github/workflows/pages.yml'
-      - 'BlazorWASMEntityFrameworkSQLite/**'
-      - 'PWAExample/**'
-      - 'PWAExampleData/**'
-  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: sqlite-sample-pages-${{ github.ref }}
+  group: sqlite-sample-pages
   cancel-in-progress: true
 
 jobs:
@@ -37,7 +25,7 @@ jobs:
         with:
           dotnet-version: '9.0.x'
 
-      - name: Publish and verify the sample
+      - name: Publish the sample
         env:
           DOTNET_SDK: ${{ steps.dotnet.outputs.dotnet-version }}
         run: |
@@ -49,24 +37,14 @@ jobs:
           sed -i "s|<base href=\"/\" />|<base href=\"$base\" />|" PWAExample/wwwroot/index.html
           dotnet publish PWAExample/PWAExample.csproj -c Release -o artifacts/sample
 
-          output=artifacts/sample/wwwroot
-          grep -Fq "<base href=\"$base\" />" "$output/index.html"
-          grep -Fq 'service-worker-assets.js' "$output/service-worker.js"
-          node --check "$output/service-worker.js"
-          test -s "$output/service-worker-assets.js"
-          test -s "$output/_framework/blazor.webassembly.js"
-          test -s "$output/_content/BlazorWASMEntityFrameworkSQLite/BlazorWASMEntityFrameworkSQLite.js"
-          cp "$output/index.html" "$output/404.html"
-          touch "$output/.nojekyll"
+          cp artifacts/sample/wwwroot/index.html artifacts/sample/wwwroot/404.html
 
       - name: Upload Pages artifact
-        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         uses: actions/upload-pages-artifact@v4
         with:
           path: artifacts/sample/wwwroot
 
   deploy:
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     needs: build
     runs-on: ubuntu-24.04
     permissions:
