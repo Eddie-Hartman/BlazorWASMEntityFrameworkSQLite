@@ -1,0 +1,59 @@
+name: SQLite sample Pages
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sqlite-sample-pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@v6
+        id: dotnet
+        with:
+          dotnet-version: '9.0.x'
+
+      - name: Publish the sample
+        env:
+          DOTNET_SDK: ${{ steps.dotnet.outputs.dotnet-version }}
+        run: |
+          dotnet new globaljson --sdk-version "$DOTNET_SDK" --roll-forward latestPatch
+          dotnet workload install wasm-tools
+
+          base="/${GITHUB_REPOSITORY#*/}/"
+          # Set the base before publishing so the PWA manifest hashes the hosted index.
+          sed -i "s|<base href=\"/\" />|<base href=\"$base\" />|" PWAExample/wwwroot/index.html
+          dotnet publish PWAExample/PWAExample.csproj -c Release -o artifacts/sample
+
+          cp artifacts/sample/wwwroot/index.html artifacts/sample/wwwroot/404.html
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: artifacts/sample/wwwroot
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy sample to GitHub Pages
+        uses: actions/deploy-pages@v4
+        id: deployment
