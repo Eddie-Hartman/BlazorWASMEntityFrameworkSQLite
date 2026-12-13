@@ -31,7 +31,7 @@ jobs:
         run: |
           dotnet new globaljson --sdk-version "$DOTNET_SDK" --roll-forward latestPatch
           version="$(dotnet msbuild "$PROJECT" -nologo -getProperty:PackageVersion)"
-          echo "Package version: $version"
+          echo "Package version: ${version:?PackageVersion was not resolved}"
 
           if [[ "$GITHUB_REF_TYPE" == tag ]]; then
             git merge-base --is-ancestor "$GITHUB_SHA" origin/main || {
